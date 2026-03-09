@@ -1,0 +1,356 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>히라가나 요리사 게임</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;700;900&family=Kosugi+Maru&display=swap" rel="stylesheet">
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        body {
+            font-family: 'Noto Sans KR', sans-serif;
+            background-color: #fffaf0;
+            overflow: hidden;
+            height: 100vh;
+            height: -webkit-fill-available;
+        }
+        .japanese {
+            font-family: 'Kosugi Maru', sans-serif;
+        }
+        
+        .kitchen-bg {
+            background-image: radial-gradient(#ffdada 0.8px, transparent 0.8px);
+            background-size: 30px 30px;
+            background-color: #fff5f5;
+            opacity: 0.5;
+            position: absolute;
+            inset: 0;
+            z-index: -1;
+        }
+
+        .pot-normal { animation: shake-mild 2s infinite ease-in-out; }
+        .pot-warning { animation: shake-medium 0.5s infinite ease-in-out; }
+        .pot-danger { animation: shake-hard 0.15s infinite ease-in-out; }
+
+        @keyframes shake-mild {
+            0%, 100% { transform: translateY(0) rotate(0deg); }
+            50% { transform: translateY(-3px) rotate(0.2deg); }
+        }
+        @keyframes shake-medium {
+            0%, 100% { transform: translate(0, 0) rotate(0deg); }
+            25% { transform: translate(-2px, -2px) rotate(-1.5deg); }
+            75% { transform: translate(2px, 2px) rotate(1.5deg); }
+        }
+        @keyframes shake-hard {
+            0%, 100% { transform: translate(0, 0); }
+            25% { transform: translate(-5px, 5px) rotate(-3deg); }
+            50% { transform: translate(5px, -5px) rotate(3deg); }
+            75% { transform: translate(-5px, -5px) rotate(-3deg); }
+        }
+
+        .gas-fire {
+            width: 16px;
+            height: 28px;
+            background: linear-gradient(to top, #3b82f6, #60a5fa, transparent);
+            border-radius: 50% 50% 20% 20%;
+            filter: blur(2px);
+            animation: fire-burn 0.4s infinite alternate;
+            position: relative;
+        }
+        @keyframes fire-burn {
+            from { transform: scaleY(1) scaleX(1); opacity: 0.8; }
+            to { transform: scaleY(1.3) scaleX(0.9); opacity: 1; }
+        }
+
+        .steam {
+            position: absolute;
+            background: rgba(255, 255, 255, 0.8);
+            border-radius: 50%;
+            filter: blur(8px);
+            animation: steam-up 3s infinite ease-out;
+            opacity: 0;
+        }
+        @keyframes steam-up {
+            0% { transform: translateY(0) scale(1); opacity: 0; }
+            20% { opacity: 0.6; }
+            100% { transform: translateY(-80px) scale(2.5); opacity: 0; }
+        }
+
+        .pop-in { animation: pop 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards; }
+        @keyframes pop {
+            0% { transform: scale(0); opacity: 0; }
+            100% { transform: scale(1); opacity: 1; }
+        }
+
+        .saucepan-handle {
+            position: absolute;
+            right: -100px;
+            top: 20px;
+            width: 100px;
+            height: 20px;
+            background: #2d2d2d;
+            border-radius: 0 10px 10px 0;
+            box-shadow: inset 0 4px 8px rgba(0,0,0,0.3);
+            z-index: 5;
+        }
+
+        #timer-bar { transition: width 1s linear; }
+        button { -webkit-tap-highlight-color: transparent; }
+    </style>
+</head>
+<body class="flex flex-col items-center justify-between p-2 relative">
+    <div class="kitchen-bg"></div>
+
+    <!-- 상단 상태바 -->
+    <div class="w-full max-w-md flex justify-between items-center mt-1 px-2 shrink-0">
+        <div class="bg-blue-600 text-white px-3 py-0.5 rounded-full font-black text-xs shadow-md">
+            STAGE <span id="current-stage-num">1</span>
+        </div>
+        <div class="flex-grow mx-3 h-3.5 bg-gray-200 rounded-full overflow-hidden border-2 border-white shadow-inner relative">
+            <div id="timer-bar" class="h-full bg-green-500 w-full"></div>
+        </div>
+        <div id="timer-text" class="font-black text-base text-gray-700 w-10 text-right">40s</div>
+    </div>
+
+    <!-- 주문판 (발음 강조: 검정색 & text-3xl) -->
+    <div class="w-[92%] max-w-md bg-white border-b-4 border-yellow-400 py-2.5 px-3 rounded-xl shadow-lg text-center relative z-20 mt-2 shrink-0">
+        <div class="flex flex-col items-center justify-center -space-y-1">
+            <div id="target-pronunciation" class="text-3xl font-black text-gray-900 tracking-tight mb-1">로딩 중...</div>
+            <div id="target-meaning" class="text-2xl font-bold text-orange-600">의미 로딩 중...</div>
+            <div id="typed-display" class="japanese text-xl text-blue-600 min-h-[28px] tracking-[0.2em] font-black mt-1.5 bg-blue-50/50 px-4 rounded-full"></div>
+        </div>
+    </div>
+
+    <!-- 요리 공간 -->
+    <div class="relative w-full flex-grow flex flex-col items-center justify-center min-h-0 overflow-hidden py-2">
+        <div class="relative z-10 flex flex-col items-center scale-[0.85] sm:scale-100">
+            <div class="steam" style="left: 20%; bottom: 160px; width: 30px; height: 30px; animation-delay: 0s;"></div>
+            <div class="steam" style="left: 50%; bottom: 180px; width: 45px; height: 45px; animation-delay: 1s;"></div>
+            <div class="steam" style="left: 75%; bottom: 170px; width: 25px; height: 25px; animation-delay: 2s;"></div>
+
+            <div id="cooking-pot" class="relative w-64 h-36 bg-gradient-to-b from-gray-300 to-gray-400 rounded-b-[3.5rem] border-t-[10px] border-gray-500 shadow-xl flex items-center justify-center pot-normal">
+                <div class="saucepan-handle"></div>
+                <div class="absolute inset-2 bg-gray-200/50 rounded-b-[3rem] z-0"></div>
+                <div id="pot-contents" class="flex flex-wrap justify-center items-center gap-1 p-4 z-20 w-full h-full overflow-hidden"></div>
+            </div>
+
+            <div class="relative flex flex-col items-center mt-1">
+                <div class="flex gap-3 mb-[-6px] z-0">
+                    <div class="gas-fire"></div>
+                    <div class="gas-fire" style="animation-delay: 0.1s"></div>
+                    <div class="gas-fire" style="animation-delay: 0.3s"></div>
+                    <div class="gas-fire" style="animation-delay: 0.2s"></div>
+                </div>
+                <div class="w-[240px] h-8 bg-zinc-800 rounded-t-xl border-b-4 border-black shadow-md flex justify-center items-center">
+                    <div class="w-28 h-1 bg-zinc-900 rounded-full opacity-50"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 하단 재료 선반 (안내 문구 크기 키움) -->
+    <div class="w-full max-w-md bg-white p-3 pb-5 rounded-t-[2rem] shadow-[0_-10px_30px_rgba(0,0,0,0.1)] border-t-4 border-blue-500 z-50 shrink-0">
+        <div class="text-center mb-3 text-blue-500 font-black text-lg uppercase tracking-tight">요리 재료를 터치하세요!</div>
+        <div id="ingredient-shelf" class="flex flex-wrap justify-center gap-1.5"></div>
+    </div>
+
+    <!-- 피드백 -->
+    <div id="feedback" class="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 text-7xl font-black opacity-0 pointer-events-none z-[150]"></div>
+
+    <!-- 모달들 -->
+    <div id="game-over-modal" class="fixed inset-0 bg-black/90 hidden flex items-center justify-center z-[300] p-6 backdrop-blur-md">
+        <div class="bg-white p-8 rounded-[2rem] text-center max-w-xs w-full border-8 border-red-400 shadow-2xl">
+            <div class="text-6xl mb-4">⏰🔥</div>
+            <h2 class="text-2xl font-black mb-1 text-gray-800">시간 초과!</h2>
+            <p class="text-sm text-gray-500 mb-6 font-bold">요리가 다 타버렸어요!</p>
+            <button onclick="initLevel()" class="w-full bg-red-500 text-white font-black py-4 rounded-xl text-xl shadow-[0_4px_0_rgb(153,27,27)] active:translate-y-1 active:shadow-none">다시 도전</button>
+        </div>
+    </div>
+
+    <div id="success-modal" class="fixed inset-0 bg-black/80 hidden flex items-center justify-center z-[200] p-6 backdrop-blur-md">
+        <div class="bg-white p-6 rounded-[2rem] text-center max-w-xs w-full border-8 border-green-400 shadow-2xl">
+            <div class="text-5xl mb-3">✨🥘</div>
+            <h2 class="text-2xl font-black mb-1 text-gray-800">맛있는 요리!</h2>
+            <div class="bg-green-50 p-4 rounded-xl my-4 border border-green-100">
+                <p id="modal-phrase" class="japanese text-3xl text-blue-600 font-black mb-1"></p>
+                <p id="modal-meaning" class="text-base text-green-600 font-bold"></p>
+            </div>
+            <button id="next-btn" onclick="startNextLevel()" class="w-full bg-blue-500 text-white font-black py-4 rounded-xl text-xl shadow-[0_4px_0_rgb(30,58,138)] active:translate-y-1 active:shadow-none">다음 주문</button>
+        </div>
+    </div>
+
+    <script>
+        const allPhrases = [
+            { text: "おかえ리", pron: "오카에리", meaning: "어서 오렴" },
+            { text: "ただいま", pron: "타다이마", meaning: "다녀왔습니다" },
+            { text: "こんにちは", pron: "콘니치와", meaning: "안녕하세요 (낮)" },
+            { text: "こんばんは", pron: "곰방와", meaning: "안녕하세요 (저녁)" },
+            { text: "さようなら", pron: "사요우나라", meaning: "안녕히 가세요" },
+            { text: "すみません", pron: "스미마셍", meaning: "죄송합니다" },
+            { text: "はじめまして", pron: "하지메마시테", meaning: "처음 뵙겠습니다" },
+            { text: "ごめんなさい", pron: "고멘나사이", meaning: "미안합니다" },
+            { text: "いってきます", pron: "잇테키마스", meaning: "다녀오겠습니다" },
+            { text: "ありがとうございます", pron: "아리가토우", meaning: "감사합니다" }
+        ];
+
+        // "おかえ리" 오타 수정 (おかえり)
+        allPhrases[0].text = "おかえり";
+
+        let currentStage = 0;
+        let typedText = "";
+        let targetText = "";
+        let timerId = null;
+        let timeLeft;
+        let totalTime;
+
+        const pot = document.getElementById('cooking-pot');
+        const potContents = document.getElementById('pot-contents');
+        const shelf = document.getElementById('ingredient-shelf');
+        const feedback = document.getElementById('feedback');
+        const typedDisplay = document.getElementById('typed-display');
+        const timerBar = document.getElementById('timer-bar');
+        const timerText = document.getElementById('timer-text');
+        const currentStageNum = document.getElementById('current-stage-num');
+
+        function initLevel() {
+            if (timerId) clearInterval(timerId);
+
+            const phraseObj = allPhrases[currentStage];
+            targetText = phraseObj.text;
+            typedText = "";
+            typedDisplay.innerText = "";
+            currentStageNum.innerText = currentStage + 1;
+            
+            // 시간을 2배로 늘림 (최소 30초에서 시작)
+            totalTime = Math.max(30, 50 - (currentStage * 2)); 
+            timeLeft = totalTime;
+            
+            timerBar.style.transition = 'none';
+            timerBar.style.width = "100%";
+            timerText.innerText = timeLeft + "s";
+            pot.className = "relative w-64 h-36 bg-gradient-to-b from-gray-300 to-gray-400 rounded-b-[3.5rem] border-t-[10px] border-gray-500 shadow-xl flex items-center justify-center pot-normal";
+
+            setTimeout(() => { timerBar.style.transition = 'width 1s linear'; }, 50);
+
+            document.getElementById('target-pronunciation').innerText = phraseObj.pron;
+            document.getElementById('target-meaning').innerText = phraseObj.meaning;
+            
+            renderIngredients();
+            potContents.innerHTML = "";
+            document.getElementById('success-modal').classList.add('hidden');
+            document.getElementById('game-over-modal').classList.add('hidden');
+            
+            startTimer();
+        }
+
+        function startTimer() {
+            timerId = setInterval(() => {
+                timeLeft--;
+                updateTimerUI();
+                if (timeLeft <= 0) {
+                    clearInterval(timerId);
+                    showGameOver();
+                }
+            }, 1000);
+        }
+
+        function updateTimerUI() {
+            const percentage = (timeLeft / totalTime) * 100;
+            timerBar.style.width = percentage + "%";
+            timerText.innerText = timeLeft + "s";
+            
+            if (percentage < 25) {
+                timerBar.className = "h-full bg-red-500 w-full";
+                pot.className = pot.className.replace(/pot-\w+/, 'pot-danger');
+            } else if (percentage < 50) {
+                timerBar.className = "h-full bg-yellow-500 w-full";
+                pot.className = pot.className.replace(/pot-\w+/, 'pot-warning');
+            } else {
+                timerBar.className = "h-full bg-green-500 w-full";
+                pot.className = pot.className.replace(/pot-\w+/, 'pot-normal');
+            }
+        }
+
+        function renderIngredients() {
+            shelf.innerHTML = "";
+            // 순수 히라가나 풀 (한글 없음)
+            const hiraganaPool = "あいうえおかきくけこさしす세そたちつてとなにぬねのはひふへほまみむめもやゆよら리루레로わん".split("");
+            
+            // 데이터 재정화 (한글 잔재 제거)
+            const cleanPool = hiraganaPool.map(c => {
+                const map = {'세':'せ', '리':'り', '루':'る'};
+                return map[c] || c;
+            });
+            
+            const neededChars = [...new Set(targetText.split(""))];
+            let displayLetters = [...neededChars];
+            
+            const finalCount = Math.max(10, displayLetters.length + 2);
+
+            while (displayLetters.length < finalCount) {
+                const rand = cleanPool[Math.floor(Math.random() * cleanPool.length)];
+                if (!displayLetters.includes(rand)) displayLetters.push(rand);
+            }
+
+            displayLetters.sort(() => Math.random() - 0.5);
+
+            displayLetters.forEach(char => {
+                const btn = document.createElement('button');
+                btn.className = "japanese w-12 h-12 bg-white border-2 border-blue-100 rounded-xl text-2xl font-black shadow-[0_4px_0_#dbeafe] flex items-center justify-center transition-all active:translate-y-1 active:shadow-none text-blue-900";
+                btn.innerText = char;
+                btn.onclick = () => addIngredient(char);
+                shelf.appendChild(btn);
+            });
+        }
+
+        function addIngredient(char) {
+            const nextChar = targetText[typedText.length];
+
+            if (char === nextChar) {
+                typedText += char;
+                typedDisplay.innerText = typedText;
+                showFeedback("⭕", "text-green-500");
+                
+                const item = document.createElement('div');
+                item.className = "pop-in japanese w-7 h-7 bg-white rounded-full flex items-center justify-center font-black text-blue-600 shadow-sm border border-blue-400 text-[10px]";
+                item.innerText = char;
+                potContents.appendChild(item);
+
+                if (typedText === targetText) {
+                    clearInterval(timerId);
+                    showSuccess();
+                }
+            } else {
+                showFeedback("❌", "text-red-500");
+                pot.classList.add('translate-x-1');
+                setTimeout(() => pot.classList.remove('translate-x-1'), 50);
+            }
+        }
+
+        function showFeedback(text, colorClass) {
+            feedback.innerText = text;
+            feedback.className = `absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 text-7xl font-black transition-opacity duration-300 pointer-events-none z-[150] ${colorClass} opacity-100`;
+            setTimeout(() => { feedback.classList.replace('opacity-100', 'opacity-0'); }, 400);
+        }
+
+        function showGameOver() { document.getElementById('game-over-modal').classList.remove('hidden'); }
+
+        function showSuccess() {
+            const phraseObj = allPhrases[currentStage];
+            document.getElementById('modal-phrase').innerText = targetText;
+            document.getElementById('modal-meaning').innerText = phraseObj.meaning;
+            document.getElementById('next-btn').innerText = (currentStage === allPhrases.length - 1) ? "다시 시작" : "다음 주문";
+            setTimeout(() => { document.getElementById('success-modal').classList.remove('hidden'); }, 400);
+        }
+
+        function startNextLevel() {
+            currentStage = (currentStage === allPhrases.length - 1) ? 0 : currentStage + 1;
+            initLevel();
+        }
+
+        window.onload = initLevel;
+    </script>
+</body>
+</html>
